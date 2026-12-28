@@ -4,7 +4,7 @@
 'require fs';
 'require ui';
 
-var PLUGIN_VERSION = 'v1.6.1';
+var PLUGIN_VERSION = 'v1.6.2';
 
 function formatConnStatus(status) {
 	if (!status || status === '未知') return _('未知');
@@ -204,7 +204,7 @@ return view.extend({
 		o.default = '0';
 		o.rmempty = false;
 		o.retain = true;
-		o.description = _('后台定期测试多个可靠公共节点的 UDP 双向通讯。当全部目标 UDP 均无法连通（疑似被运营商 QoS 限制/断流）时，自动触发光猫重拨换 IP。');
+		o.description = _('后台定期向 <code>stun.miwifi.com:3478</code> 发送 STUN/UDP 探测包。当连续失败达到阈值（疑似被运营商 QoS 限制/断流）时，自动触发光猫重拨换 IP。');
 
 		o = s2.taboption('qos', form.Value, 'udp_check_interval', _('检测间隔时间 (秒)'));
 		o.depends({ 'enabled': '1', 'udp_watchdog_enabled': '1' });
@@ -220,7 +220,7 @@ return view.extend({
 		o.datatype = 'uinteger';
 		o.default = '2';
 		o.placeholder = '2';
-		o.description = _('连续多少次检测全部目标均不通时才触发重拨，避免偶发网络抖动误触发，默认 2 次。');
+		o.description = _('连续多少次探测 <code>stun.miwifi.com:3478</code> 不通时才触发重拨，避免偶发网络抖动误触发，默认 2 次。');
 		o.rmempty = false;
 		o.retain = true;
 
@@ -233,11 +233,12 @@ return view.extend({
 		o.rmempty = false;
 		o.retain = true;
 
-		o = s2.taboption('qos', form.DynamicList, 'udp_targets', _('UDP 检测目标列表'));
+		o = s2.taboption('qos', form.DummyValue, '_udp_target_info', _('UDP 检测目标'));
 		o.depends({ 'enabled': '1', 'udp_watchdog_enabled': '1' });
-		o.placeholder = '223.5.5.5:53';
-		o.description = _('支持格式为 <code>IP/域名:端口</code>，自动识别常见协议（53: DNS, 3478: STUN, 123: NTP）。只要有任意一个目标通畅即视为网络正常。');
-		o.retain = true;
+		o.rawhtml = true;
+		o.cfgvalue = function() {
+			return '<code>stun.miwifi.com:3478</code> <span style="color:#666;font-size:12px;">(' + _('固定仅探测 STUN/UDP 3478') + ')</span>';
+		};
 
 		o = s2.taboption('qos', form.DummyValue, '_live_qos_log_view', _('实时连通性监测日志'));
 		o.depends({ 'enabled': '1', 'udp_watchdog_enabled': '1' });
@@ -270,7 +271,7 @@ return view.extend({
 		o.cfgvalue = function() {
 			var initLog = (data[1] || '');
 			return '<div style="margin-top:5px;width:100%;overflow-x:auto;">' +
-				'<textarea id="modem_redial_qos_log" class="cbi-input-textarea" cols="100" wrap="off" style="width:100%;min-width:100ch;height:150px;font-family:monospace;font-size:12px;background:#f8f9fa;color:#333;line-height:1.4;box-sizing:border-box;white-space:pre;overflow-x:auto;resize:vertical;" readonly="readonly" placeholder="' + _('暂无 UDP QoS 触发重拨记录 (仅在全部目标检测失败并执行重拨换 IP 时记录)...') + '">' +
+				'<textarea id="modem_redial_qos_log" class="cbi-input-textarea" cols="100" wrap="off" style="width:100%;min-width:100ch;height:150px;font-family:monospace;font-size:12px;background:#f8f9fa;color:#333;line-height:1.4;box-sizing:border-box;white-space:pre;overflow-x:auto;resize:vertical;" readonly="readonly" placeholder="' + _('暂无 UDP QoS 触发重拨记录 (仅在 stun.miwifi.com:3478 连续检测失败并执行重拨换 IP 时记录)...') + '">' +
 				initLog +
 				'</textarea>' +
 				'<div style="margin-top:8px;text-align:right;">' +
@@ -869,8 +870,8 @@ return view.extend({
 			ui.showModal(_('正在测试 UDP 连通性'), [
 				E('div', { 'style': 'text-align:center;padding:25px 15px;' }, [
 					E('div', { 'style': 'font-size:36px;margin-bottom:12px;' }, '📡'),
-					E('p', { 'style': 'font-size:15px;font-weight:600;' }, _('正在向配置的目标节点发送双向 UDP 探测包...')),
-					E('p', { 'style': 'font-size:12px;color:#888;margin-top:6px;' }, _('测试涵盖 DNS (53)、STUN (3478) 与 NTP (123) 协议，请稍候...'))
+					E('p', { 'style': 'font-size:15px;font-weight:600;' }, _('正在向 stun.miwifi.com:3478 发送 UDP 探测包...')),
+					E('p', { 'style': 'font-size:12px;color:#888;margin-top:6px;' }, _('探测协议：STUN (UDP 3478)，请稍候...'))
 				])
 			]);
 
@@ -914,10 +915,10 @@ return view.extend({
 				var summaryText = '';
 				var summaryColor = '';
 				if (data.all_failed) {
-					summaryText = _('⚠️ 全部 UDP 目标均不可达！当前网络极可能遭遇运营商 UDP QoS 限制或断流！');
+					summaryText = _('⚠️ stun.miwifi.com:3478 不可达！当前网络极可能遭遇运营商 UDP QoS 限制或断流！');
 					summaryColor = '#dc3545';
 				} else {
-					summaryText = _('🎉 UDP 连通性正常！已收到目标节点的回包响应。');
+					summaryText = _('🎉 UDP 连通性正常！已收到 stun.miwifi.com:3478 的回包响应。');
 					summaryColor = '#28a745';
 				}
 
@@ -1058,7 +1059,7 @@ return view.extend({
 				btn.innerText = '⏳ ' + _('正在探测...');
 			}
 			if (liveBox) {
-				liveBox.value = '>>> ' + _('正在向所有目标节点发送 UDP 探测包，请稍候...') + '\n' + (liveBox.value || '');
+				liveBox.value = '>>> ' + _('正在向 stun.miwifi.com:3478 发送 STUN (UDP 3478) 探测包，请稍候...') + '\n' + (liveBox.value || '');
 			}
 
 			fs.exec('/usr/bin/modem_redial', ['--test-udp']).then(function(res) {

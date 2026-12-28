@@ -85,6 +85,12 @@ if [ -f "$BAK_FILE" ]; then
     mv -f "$BAK_FILE" "$CFG_FILE" 2>/dev/null || true
 fi
 
+# 清理已废弃的旧版多目标 udp_targets 配置（现固定仅探测 stun.miwifi.com:3478）
+if command -v uci >/dev/null 2>&1 && [ -f "$CFG_FILE" ]; then
+    uci -q delete modem_redial.config.udp_targets 2>/dev/null || true
+    uci commit modem_redial 2>/dev/null || true
+fi
+
 # 清除 LuCI 缓存以确保新界面立即生效
 rm -f /tmp/luci-indexcache*
 rm -rf /tmp/luci-modulecache/

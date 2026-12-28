@@ -179,6 +179,11 @@ exit 0
     if [ -f /tmp/_modem_redial_cfg.bak ]; then
         mv -f /tmp/_modem_redial_cfg.bak /etc/config/modem_redial 2>/dev/null || true
     fi
+    # 清理已废弃的旧版多目标 udp_targets 配置（现固定仅探测 stun.miwifi.com:3478）
+    if command -v uci >/dev/null 2>&1 && [ -f /etc/config/modem_redial ]; then
+        uci -q delete modem_redial.config.udp_targets 2>/dev/null || true
+        uci commit modem_redial 2>/dev/null || true
+    fi
     rm -f /usr/lib/lua/luci/controller/modem_redial.lua \
           /usr/lib/lua/luci/model/cbi/modem_redial.lua \
           /usr/lib/lua/luci/view/modem_redial/status.htm 2>/dev/null || true
